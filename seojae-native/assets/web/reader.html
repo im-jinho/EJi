@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg, #fff); }
+  #v { position: absolute; inset: 0; }
+  #spin {
+    position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px;
+    border: 3px solid var(--muted, #888); border-top-color: transparent; border-radius: 50%;
+    animation: r .8s linear infinite; opacity: .8;
+  }
+  #spin.off { display: none; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  #err { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+         font: 15px system-ui, "Malgun Gothic", sans-serif; color: var(--fg, #222); padding: 40px; text-align: center; }
+</style>
+<script src="epub.min.js"></script>
+</head>
+<body>
+<div id="v"></div>
+<div id="spin"></div>
+<div id="err"></div>
+<script src="reader.js"></script>
+</body>
+</html>

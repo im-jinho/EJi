@@ -1,0 +1,10 @@
+# WebView2 로더
+# - MSVC 빌드: webview2-com-sys가 WebView2LoaderStatic.lib을 정적으로 링크하므로 WebView2Loader.dll이 필요 없고
+#   지연 로딩 설정도 필요 없습니다. (예전의 /DELAYLOAD:WebView2Loader.dll은 링커 경고 LNK4199만 내서 지움, 2026-12-20)
+# - llvm-mingw 빌드: WebView2Loader.dll을 쓰므로 원본 서식 보기를 처음 쓸 때만 불러옵니다 (지연 로딩: 없어도 이지가 뜨도록).
+
+# llvm-mingw로 빌드할 때 (맥에서 교차 빌드 또는 Windows에서 llvm-mingw 사용)
+# llvm-mingw의 bin 폴더가 PATH에 있어야 합니다.
+[target.aarch64-pc-windows-gnullvm]
+linker = "aarch64-w64-mingw32-clang"
+rustflags = ["-C", "link-arg=-Wl,--delayload=WebView2Loader.dll"]

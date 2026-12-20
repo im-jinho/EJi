@@ -1,0 +1,23 @@
+# Local experiments, books and private build notes
+/testdata/
+**/빌드안내.md
+*.epub
+*.pdf
+*.log
+.env
+.env.*
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Build products and separately acquired third-party components
+target/
+/dist/
+/toolchain/
+*.dll
+*.exe
+*.pdb
+*.tgz
+*.zip
+/seojae-native/assets/web/epub.min.js
