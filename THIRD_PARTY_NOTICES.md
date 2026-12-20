@@ -4,7 +4,7 @@
 
 ## Rust 패키지와 글꼴
 
-[패키지 목록](licenses/rust-dependencies.csv)은 [Cargo.lock](seojae-native/Cargo.lock)과 `cargo metadata --locked --filter-platform aarch64-pc-windows-msvc --format-version 1`에서 얻은 Windows ARM64 의존성, 버전, 라이선스 표현식과 원본 링크입니다. 빌드에만 쓰이는 패키지도 포함합니다. `OR`는 선택 가능한 조건이며 `AND`는 함께 적용되는 조건입니다.
+[패키지 목록](licenses/rust-dependencies.csv)은 [Cargo.lock](eji-native/Cargo.lock)과 `cargo metadata --locked --filter-platform aarch64-pc-windows-msvc --format-version 1`에서 얻은 Windows ARM64 의존성, 버전, 라이선스 표현식과 원본 링크입니다. 빌드에만 쓰이는 패키지도 포함합니다. `OR`는 선택 가능한 조건이며 `AND`는 함께 적용되는 조건입니다.
 
 | 기능 | 직접 의존성 | 패키지 표기 |
 | --- | --- | --- |

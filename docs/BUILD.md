@@ -22,22 +22,22 @@ $env:EJI_RC = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\arm64\rc.
 ```
 
 - **PDF** — [PDFium 161.0.8206.0](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8206)의 ARM64 패키지를 받습니다. GitHub에 등록된 아카이브 해시와 DLL 해시를 확인한 뒤 고지문과 함께 `toolchain/pdfium-win`에 풉니다. `bin/pdfium.dll`이 있으면 ARM64 빌드에서 EXE에 포함됩니다. 별도로 설치하려면 검증한 ARM64 DLL을 EXE 옆에 두거나 `EJI_PDFIUM`에 파일의 절대 경로를 지정하세요.
-- **EPUB 원본 서식** — npm의 [epubjs 0.3.93](https://www.npmjs.com/package/epubjs/v/0.3.93) 아카이브를 SHA-512로 확인하고 `dist/epub.min.js`를 `seojae-native/assets/web/`에 복사합니다. 런타임은 [Microsoft WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)가 필요합니다. MSVC 빌드는 로더를 정적으로 링크합니다.
+- **EPUB 원본 서식** — npm의 [epubjs 0.3.93](https://www.npmjs.com/package/epubjs/v/0.3.93) 아카이브를 SHA-512로 확인하고 `dist/epub.min.js`를 `eji-native/assets/web/`에 복사합니다. 런타임은 [Microsoft WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)가 필요합니다. MSVC 빌드는 로더를 정적으로 링크합니다.
 - 네트워크 제한이나 체크섬 불일치로 준비가 중단되면 기존 파일의 출처를 확인하세요. 자동으로 검증을 끄지 않습니다. MSVC 외의 교차 빌드는 이 배포의 검증 범위에 포함되지 않습니다.
 
 ## 빌드
 
 ```powershell
-Set-Location seojae-native
+Set-Location eji-native
 cargo build --locked --release
 .\target\release\eji.exe ..\README.md
 ```
 
-결과 파일은 `seojae-native/target/release/eji.exe`입니다. 빌드한 앱을 다른 사람에게 전달하기 전에 [배포 고지 목록](../THIRD_PARTY_NOTICES.md)을 확인하세요.
+결과 파일은 `eji-native/target/release/eji.exe`입니다. 빌드한 앱을 다른 사람에게 전달하기 전에 [배포 고지 목록](../THIRD_PARTY_NOTICES.md)을 확인하세요.
 
 ## 테스트
 
-아래 명령은 `seojae-native`에서 실행합니다. 일반 테스트는 외부 책이 없어도 됩니다.
+아래 명령은 `eji-native`에서 실행합니다. 일반 테스트는 외부 책이 없어도 됩니다.
 
 ```powershell
 cargo fmt --all -- --check

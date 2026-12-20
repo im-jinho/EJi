@@ -7,7 +7,7 @@ EPUB은 S 키로 원본 서식(WebView2) 보기로 바꿀 수 있습니다.
 
 ```
 eji-src/
-  seojae-native/          ← 앱 소스 (여기서 cargo 명령 실행)
+  eji-native/             ← 앱 소스 (여기서 cargo 명령 실행)
     src/                  main.rs(화면·입력) flow.rs(EPUB/TXT 조판) view.rs(그리기) pdf.rs(PDFium)
                           web.rs(WebView2 원본 서식) store.rs(설정·파일 읽기) css.rs assoc.rs(파일 연결, Windows)
     assets/               아이콘(icons/, eji.rc), WebView2Loader-arm64.dll(llvm-mingw 빌드용), web/(reader.html·reader.js·epub.min.js)
@@ -18,7 +18,7 @@ eji-src/
 ```
 
 > 공개 저장소에는 `toolchain/`, `testdata/`, `epub.min.js`, DLL이 들어 있지 않습니다. 외부 구성 요소는
-> `scripts/prepare-assets.ps1`로 받습니다([docs/BUILD.md](docs/BUILD.md)). 이 문서는 개발하며 남긴 메모(측정 기록 포함)입니다.
+> `scripts/prepare-assets.ps1`로 받습니다([BUILD.md](BUILD.md)). 이 문서는 개발하며 남긴 메모(측정 기록 포함)입니다.
 
 ## 1. 처음 한 번: 도구 설치 (Windows 11 ARM64)
 
@@ -33,7 +33,7 @@ eji-src/
 아이콘을 넣는 `rc.exe`와 링커가 PATH에 잡힙니다.
 
 ```powershell
-cd eji-src\seojae-native
+cd eji-src\eji-native
 cargo build --release
 # 결과: target\release\eji.exe
 ```

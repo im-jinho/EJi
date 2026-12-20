@@ -4,7 +4,7 @@
 
 1. 버그를 신고할 때는 Windows 버전, CPU 아키텍처, 파일 형식, 보기 방식과 재현 순서를 알려 주세요.
 2. 파서나 조판 문제는 직접 만든 짧은 문자열만으로 재현하는 단위 테스트를 선호합니다. 저작권이 있는 책, 개인 경로, 로컬 설정, 빌드 산출물은 올리지 마세요.
-3. `seojae-native`에서 `cargo fmt --all -- --check`와 `cargo test --locked`를 실행하세요. UI 변경은 창 크기, 테마, 한 쪽·두 쪽 보기와 글꼴을 바꿔 확인해 주세요.
+3. `eji-native`에서 `cargo fmt --all -- --check`와 `cargo test --locked`를 실행하세요. UI 변경은 창 크기, 테마, 한 쪽·두 쪽 보기와 글꼴을 바꿔 확인해 주세요.
 4. 의존성을 바꾸면 Cargo.lock과 [제3자 고지](THIRD_PARTY_NOTICES.md)를 함께 검토하세요. 기여하는 코드와 자료는 MIT 조건으로 공유할 수 있어야 합니다.
 
 보안 문제는 [보안 안내](SECURITY.md)를 따라 주세요.

@@ -1,7 +1,7 @@
 # Refresh the source notice inventory from the locked Windows ARM64 dependency graph.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-Push-Location (Join-Path $root 'seojae-native')
+Push-Location (Join-Path $root 'eji-native')
 try {
     $raw = cargo metadata --locked --format-version 1 --filter-platform aarch64-pc-windows-msvc
     if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed.' }

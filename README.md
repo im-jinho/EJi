@@ -1,4 +1,4 @@
-<img src="seojae-native/assets/icons/Eji-256.png" align="right" width="92" alt="이지 아이콘">
+<img src="eji-native/assets/icons/Eji-256.png" align="right" width="92" alt="이지 아이콘">
 
 # EJi · 이지
 
@@ -27,7 +27,7 @@ git clone https://github.com/im-jinho/EJi.git
 Set-Location EJi
 # PDF와 EPUB 원본 서식까지 쓰려면 다음 줄을 실행합니다.
 .\scripts\prepare-assets.ps1
-Set-Location seojae-native
+Set-Location eji-native
 cargo build --locked --release
 .\target\release\eji.exe ..\README.md
 ```

@@ -39,7 +39,7 @@ if ($Component -in 'All','Epub') {
     $dir = Join-Path $root 'toolchain\epubjs-0.3.93'
     Expand-EjiDependency $archive $dir
     $js = Join-Path $dir 'package\dist\epub.min.js'
-    $dest = Join-Path $root 'seojae-native\assets\web\epub.min.js'
+    $dest = Join-Path $root 'eji-native\assets\web\epub.min.js'
     if ((Test-Path -LiteralPath $dest) -and
         (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $js).Hash) {
         throw "Local epub.min.js differs. Back it up and move it aside before retrying."

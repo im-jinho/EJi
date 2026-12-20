@@ -1,7 +1,5 @@
 # Local experiments, books and private build notes
 /testdata/
-# 예전 사본(루트의 빌드안내.md가 최신)
-/seojae-native/빌드안내.md
 *.epub
 *.pdf
 *.log
@@ -21,4 +19,4 @@ target/
 *.pdb
 *.tgz
 *.zip
-/seojae-native/assets/web/epub.min.js
+/eji-native/assets/web/epub.min.js
