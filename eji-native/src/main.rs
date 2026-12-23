@@ -284,7 +284,7 @@ impl App {
         let src = path;
 
         if ext == "pdf" {
-            self.pdf_wait = Some(pdf::spawn(src, pdfium_path(), self.slot.clone(), None));
+            self.pdf_wait = Some(pdf::spawn(src, pdfium_path(), self.slot.clone()));
             return;
         }
         // EPUB 원본 서식: 웹뷰로 책의 HTML·CSS를 그대로 그립니다. 빠른 보기(단순 보기)는 아래 자체 조판.
@@ -654,9 +654,16 @@ impl App {
     }
 }
 
-fn load_font(cands: &[(&str, u32)]) -> Option<egui::FontData> {
+/// 이미 읽은 글꼴 파일: (파일, 글꼴 번호) → 내용. 같은 파일을 여러 이름으로 쓸 때 한 번만 읽고 함께 씁니다
+/// (명조 모드에서 맑은 고딕이 메뉴용과 "본문과 다른 글꼴"로 두 번 읽히던 것).
+type FontFiles = std::collections::HashMap<(String, u32), Arc<egui::FontData>>;
+fn load_font(seen: &mut FontFiles, cands: &[(&str, u32)]) -> Option<Arc<egui::FontData>> {
     let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
     cands.iter().find_map(|(p, idx)| {
+        let key = (p.to_string(), *idx);
+        if let Some(d) = seen.get(&key) {
+            return Some(d.clone());
+        }
         let path = if cfg!(windows) {
             format!("{win}\\Fonts\\{p}")
         } else {
@@ -664,6 +671,8 @@ fn load_font(cands: &[(&str, u32)]) -> Option<egui::FontData> {
         };
         let mut d = egui::FontData::from_owned(std::fs::read(path).ok()?);
         d.index = *idx;
+        let d = Arc::new(d);
+        seen.insert(key, d.clone());
         Some(d)
     })
 }
@@ -697,6 +706,7 @@ fn set_fonts(ctx: &egui::Context, serif: bool) {
             &[("/System/Library/Fonts/AppleSDGothicNeo.ttc", 6)],
         )
     };
+    let mut seen = FontFiles::new();
     let mut defs = egui::FontDefinitions::default();
     let fallback = defs
         .families
@@ -705,24 +715,27 @@ fn set_fonts(ctx: &egui::Context, serif: bool) {
         .unwrap_or_default();
     let mut body_list = fallback.clone();
     let mut bold_list = fallback.clone();
-    if let Some(d) = load_font(body) {
-        defs.font_data.insert("body".into(), Arc::new(d));
+    if let Some(d) = load_font(&mut seen, body) {
+        defs.font_data.insert("body".into(), d);
         body_list.insert(0, "body".into());
         bold_list.insert(0, "body".into());
     }
-    if let Some(d) = load_font(bold) {
-        defs.font_data.insert("bold".into(), Arc::new(d));
+    if let Some(d) = load_font(&mut seen, bold) {
+        defs.font_data.insert("bold".into(), d);
         bold_list.insert(0, "bold".into());
     }
     // 메뉴·목차 글자는 항상 고딕
     let mut ui_list = fallback;
     if serif {
-        if let Some(d) = load_font(if cfg!(windows) {
-            &[("malgun.ttf", 0)]
-        } else {
-            &[("/System/Library/Fonts/AppleSDGothicNeo.ttc", 0)]
-        }) {
-            defs.font_data.insert("ui".into(), Arc::new(d));
+        if let Some(d) = load_font(
+            &mut seen,
+            if cfg!(windows) {
+                &[("malgun.ttf", 0)]
+            } else {
+                &[("/System/Library/Fonts/AppleSDGothicNeo.ttc", 0)]
+            },
+        ) {
+            defs.font_data.insert("ui".into(), d);
             ui_list.insert(0, "ui".into());
         }
     } else {
@@ -741,8 +754,8 @@ fn set_fonts(ctx: &egui::Context, serif: bool) {
     } else {
         &[("/System/Library/Fonts/Supplemental/AppleMyungjo.ttf", 0)]
     };
-    if let Some(d) = load_font(alt) {
-        defs.font_data.insert("alt".into(), Arc::new(d));
+    if let Some(d) = load_font(&mut seen, alt) {
+        defs.font_data.insert("alt".into(), d);
         alt_list.insert(0, "alt".into());
     }
     // 고정폭 글꼴(코드 등)에 한글이 없으므로 본문 글꼴로 이어 받기
@@ -753,12 +766,15 @@ fn set_fonts(ctx: &egui::Context, serif: bool) {
             .push("body".into());
     }
     // 본문 글꼴에 없는 기호(◦ ❖ ✓ ☞ 등)는 기호 글꼴로. 맨 뒤에 두어 다른 글자에는 영향 없음
-    if let Some(d) = load_font(if cfg!(windows) {
-        &[("seguisym.ttf", 0)]
-    } else {
-        &[("/System/Library/Fonts/Apple Symbols.ttf", 0)]
-    }) {
-        defs.font_data.insert("sym".into(), Arc::new(d));
+    if let Some(d) = load_font(
+        &mut seen,
+        if cfg!(windows) {
+            &[("seguisym.ttf", 0)]
+        } else {
+            &[("/System/Library/Fonts/Apple Symbols.ttf", 0)]
+        },
+    ) {
+        defs.font_data.insert("sym".into(), d);
         for l in [&mut body_list, &mut bold_list, &mut ui_list, &mut alt_list] {
             l.push("sym".into());
         }
@@ -947,7 +963,7 @@ impl eframe::App for App {
                         self.fullscreen = false;
                         ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
                     } else {
-                        self.save();
+                        // 저장은 창이 닫힐 때 on_exit에서 한 번만 합니다.
                         ctx.send_viewport_cmd(ViewportCommand::Close);
                     }
                 }
@@ -1198,15 +1214,12 @@ impl eframe::App for App {
                 }
                 Content::Pdf(v) => {
                     while let Ok(m) = v.h.rx.try_recv() {
-                        match m {
-                            PdfMsg::Page { page, px_w, invert, w, h, rgba } => {
-                                v.pending.remove(&page);
-                                if w > 0 && rgba.len() == w * h * 4 {
-                                    let tex = ctx.load_texture(format!("p{page}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
-                                    v.tex.insert(page, (tex, px_w, invert));
-                                }
+                        if let PdfMsg::Page { page, px_w, invert, img } = m {
+                            v.pending.remove(&page);
+                            if let Some(img) = img {
+                                let tex = ctx.load_texture(format!("p{page}"), img, TextureOptions::LINEAR);
+                                v.tex.insert(page, (tex, px_w, invert));
                             }
-                            _ => {}
                         }
                     }
                     let before = (v.page, v.frac);
@@ -1226,7 +1239,7 @@ impl eframe::App for App {
                             _ => {}
                         }
                     }
-                    v.draw(ui, rect, set.invert && th.dark, th.fg, now);
+                    v.draw(ui, rect, set.invert && th.dark, now);
                     frac = v.fraction();
                     pages = v.sizes.len();
                     if pages > 1 {
@@ -1255,12 +1268,11 @@ impl eframe::App for App {
                     for m in w.poll() {
                         match m {
                             web::Msg::Key(k) => if let Some(a) = act_by_name(&k) { self.queued.push(a); ctx.request_repaint(); },
-web::Msg::Meta(t) => if !t.trim().is_empty() {
+                            web::Msg::Meta(t) => if !t.trim().is_empty() {
                                 self.title = t.trim().to_string();
                                 if let Some(b) = self.state.books.get_mut(&self.key) { b.title = self.title.clone(); }
                                 ctx.send_viewport_cmd(ViewportCommand::Title(format!("{} - {APP_NAME}", self.title)));
                             },
-                            _ => {}
                         }
                     }
                     if let Some(f) = jump { w.js(&format!("eji.fraction({f})")); }

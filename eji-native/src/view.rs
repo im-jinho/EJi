@@ -117,6 +117,8 @@ pub struct FlowView {
     pending: Option<(usize, Pend)>,
     /// 그림이 안 와서 다시 받아 오게 한 장 (한 번만 부탁)
     img_asked: HashSet<usize>,
+    /// 먼 장의 그림을 마지막으로 내린 때의 장 (장이 바뀔 때만 다시 살핌)
+    img_at: usize,
     /// 쪽 넘김 기록 (넘기기 전 자리, 넘긴 뒤 자리): 바로 앞으로 돌아갈 때 같은 쪽 묶음으로 돌아가게
     flips: Vec<(At, At)>,
     /// 앞으로 넘김 기록 (같은 방식, 다음 쪽으로 돌아갈 때)
@@ -153,13 +155,15 @@ impl FlowView {
             arrived.push(p.s);
             self.doc.accept(p);
         }
-        // 화면이 부탁한 장이 먼저, 그다음 앞뒤 장
-        let want = std::mem::take(&mut self.doc.want);
-        for t in want
-            .into_iter()
-            .chain([self.s + 1, self.s + 2, self.s.saturating_sub(1)])
-        {
-            if t < self.doc.sections.len() && !self.doc.loaded(t) && a.asked.insert(t) {
+        // 화면이 부탁한 장이 먼저 (이미 읽은 장도 그림을 다시 받아야 하면 부탁함), 그다음 아직 안 읽은 앞뒤 장
+        let n = self.doc.sections.len();
+        for t in std::mem::take(&mut self.doc.want) {
+            if t < n && a.asked.insert(t) {
+                let _ = a.ask.send(t);
+            }
+        }
+        for t in [self.s + 1, self.s + 2, self.s.saturating_sub(1)] {
+            if t < n && !self.doc.loaded(t) && a.asked.insert(t) {
                 let _ = a.ask.send(t);
             }
         }
@@ -224,6 +228,7 @@ impl FlowView {
             ahead: None,
             pending: None,
             img_asked: HashSet::new(),
+            img_at: usize::MAX,
             flips: Vec::new(),
             back_flips: Vec::new(),
             pend_anchor: None,
@@ -963,8 +968,36 @@ impl FlowView {
             }
         }
     }
+    /// 지금 장에서 먼 장의 그림을 메모리에서 내립니다 (그림 많은 책을 오래 읽어도 메모리가 계속 늘지 않게).
+    /// 그 장으로 돌아가면 일꾼이 그림을 다시 풀어 보냅니다(`laid`의 "그림이 아직 안 옴" 경로).
+    /// 장이 바뀔 때만 하고, 그림 자리를 기억한 조판(`cache`)도 같은 범위로 함께 버립니다.
+    fn drop_far_images(&mut self) {
+        /// 지금 장 앞뒤로 그림을 남겨 둘 장 수
+        const KEEP: usize = 3;
+        if !self.doc.lazy || self.img_at == self.s {
+            return;
+        }
+        self.img_at = self.s;
+        let lo = self.s.saturating_sub(KEEP);
+        let hi = (self.s + KEEP).min(self.doc.sections.len().saturating_sub(1));
+        if self.tex.is_empty() && self.doc.pre.is_empty() || lo > hi {
+            return;
+        }
+        let mut keep: HashSet<&str> = HashSet::new();
+        for sec in &self.doc.sections[lo..=hi] {
+            for b in sec.blocks.iter().flatten() {
+                if let Block::Image(p, _) = b {
+                    keep.insert(p.as_str());
+                }
+            }
+        }
+        self.tex.retain(|p, _| keep.contains(p.as_str()));
+        self.doc.pre.retain(|p, _| keep.contains(p.as_str()));
+        self.cache.retain(|k, _| (lo..=hi).contains(&k.0));
+    }
     pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, sty: &Sty) {
         self.hits.clear();
+        self.drop_far_images();
         if self.absorb() {
             // 장이 도착해 "읽는 중" 자리가 실제 내용으로 바뀜: 자리 맞춤을 한 번 더
             self.sync(ui, sty);
@@ -1006,71 +1039,6 @@ impl FlowView {
                 egui::Stroke::new(1.0, sty.muted.gamma_multiply(0.25)),
             );
         }
-    }
-    /// 지금 화면(쪽)에 보이는 글
-    #[expect(dead_code, reason = "QR 표시용: 화면 쪽은 아직 연결 안 됨")]
-    pub fn page_text(&mut self, ui: &egui::Ui, sty: &Sty) -> String {
-        let (n, h) = Self::page_geom(sty);
-        let start = (self.s, self.b, self.off);
-        let mut end = Some(start);
-        for _ in 0..n {
-            end = end.and_then(|p| self.page_end(ui, sty, p, h).map(|x| x.0));
-        }
-        let mut out = String::new();
-        let (mut s, mut b) = (start.0, start.1);
-        loop {
-            let last = end.is_some_and(|e| (e.0, e.1) == (s, b));
-            if last && end.is_some_and(|e| e.2 <= 0.5) {
-                break;
-            }
-            if let (Laid::Text(g, _, _), _, top) = self.laid(ui, sty, s, b) {
-                let lo = if (s, b) == (start.0, start.1) {
-                    start.2 - 0.5
-                } else {
-                    f32::MIN
-                };
-                let hi = if last {
-                    end.map_or(f32::MAX, |e| e.2 - 0.5)
-                } else {
-                    f32::MAX
-                };
-                // 들여쓰기용 투명 글자가 있으면 글자 위치를 하나 밀어 맞춤
-                let pad = g
-                    .rows
-                    .first()
-                    .and_then(|r| r.row.glyphs.first())
-                    .is_some_and(|gl| gl.chr == INDENT_CH);
-                let chars: Vec<char> =
-                    match self.doc.sections[s].blocks.as_ref().and_then(|v| v.get(b)) {
-                        Some(Block::Text { runs, .. }) => pad
-                            .then_some(INDENT_CH)
-                            .into_iter()
-                            .chain(runs.iter().flat_map(|r| r.text.chars()))
-                            .collect(),
-                        _ => Vec::new(),
-                    };
-                let mut at = 0;
-                for r in &g.rows {
-                    let n = r.row.glyphs.len() + r.ends_with_newline as usize;
-                    let y = top + r.rect().top();
-                    if y >= lo && y < hi {
-                        out.extend(chars.iter().skip(at).take(n).filter(|c| **c != INDENT_CH));
-                    }
-                    at += n;
-                }
-                if !out.ends_with('\n') {
-                    out.push('\n');
-                }
-            }
-            if last {
-                break;
-            }
-            match self.next(s, b) {
-                Some(x) => (s, b) = x,
-                None => break,
-            }
-        }
-        out.trim().to_string()
     }
     pub fn fraction(&mut self) -> f32 {
         // 아직 안 읽은 장으로 이동해 둔 중이면, 이동하려던 자리를 보여 줍니다.
@@ -1583,7 +1551,7 @@ impl PdfView {
         }
         (self.scroll() / self.max_scroll().max(1.0)).clamp(0.0, 1.0)
     }
-    pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, invert: bool, fg: Color32, time: f64) {
+    pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, invert: bool, time: f64) {
         let ppp = ui.ctx().pixels_per_point();
         let scroll = self.scroll();
         let painter = ui.painter_at(rect);
@@ -1647,7 +1615,6 @@ impl PdfView {
                 }
             }
         }
-        let _ = fg;
         // 다음 화면을 미리 그려 둡니다.
         if let Some(row) = self.rows.get(self.row_of(last) + 1) {
             for i in row.first..row.first + row.count {
@@ -1675,12 +1642,6 @@ impl PdfView {
         if waiting {
             ui.ctx().request_repaint();
         }
-    }
-    /// 지금 화면에 보이는 쪽들
-    #[expect(dead_code, reason = "QR 표시용: 화면 쪽은 아직 연결 안 됨")]
-    pub fn row_pages(&self) -> Vec<usize> {
-        let r = &self.rows[self.row_of(self.page)];
-        (r.first..r.first + r.count).collect()
     }
     pub fn chapter(&self) -> &str {
         self.toc

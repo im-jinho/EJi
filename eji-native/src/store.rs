@@ -1,5 +1,4 @@
-#![allow(dead_code)]
-//! 설정·마지막 위치 저장과, 느린 드라이브(구글 드라이브 등)의 파일을 PC에 보관하는 사본 캐시.
+//! 설정·읽던 자리 저장과, 느린 드라이브(구글 드라이브 등)에서도 빨리 읽기 위한 책 파일 읽기(칸 기억).
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -27,10 +26,6 @@ pub struct Settings {
     pub view: u8,
     /// EPUB에 책의 원본 서식을 적용할지 (웹뷰)
     pub styled: bool,
-    /// 다른 드라이브의 책을 열 때마다 PC에 사본을 저장할지 (기본은 저장하지 않고 바로 읽기)
-    pub keep_all: bool,
-    /// 원본 서식의 글자 다듬기: 0 끄기, 1 테두리(기본), 2 윤곽선
-    pub aa: u8,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -48,8 +43,6 @@ impl Default for Settings {
             maximized: false,
             view: 0,
             styled: true,
-            keep_all: false,
-            aa: 1,
         }
     }
 }
@@ -66,17 +59,7 @@ pub struct Pos {
     pub sf: f32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
-pub struct Mark {
-    pub s: usize,
-    pub b: usize,
-    pub f: f32,
-    pub label: String,
-    /// 원본 서식 보기에서 넣은 책갈피의 정확한 자리 (이때 f는 장 안의 위치)
-    pub cfi: String,
-}
-/// 서재에 보이는 책 한 권
+/// 읽은 책 한 권의 기록
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct Book {
@@ -85,9 +68,6 @@ pub struct Book {
     pub kind: String,
     pub t: u64,
     pub frac: f32,
-    /// 이 책은 PC에 사본을 저장해 두고 읽기
-    pub keep: bool,
-    pub marks: Vec<Mark>,
     /// 원본 서식 보기에서 마지막으로 읽던 정확한 자리
     pub cfi: String,
 }
@@ -105,22 +85,6 @@ pub struct State {
 
 /// 폴더·파일 이름에 쓰는 영문 이름
 pub const APP_ID: &str = "Eji";
-
-pub fn thumbs_dir() -> PathBuf {
-    data_dir().join("thumbs")
-}
-
-/// 이 책의 사본을 모두 지웁니다.
-pub fn remove_copies(key: &str) {
-    let prefix = format!("{key}-");
-    if let Ok(rd) = fs::read_dir(cache_dir()) {
-        for e in rd.flatten() {
-            if e.file_name().to_string_lossy().starts_with(&prefix) {
-                let _ = fs::remove_file(e.path());
-            }
-        }
-    }
-}
 
 pub fn now() -> u64 {
     SystemTime::now()
@@ -266,129 +230,6 @@ pub fn book_key(path: &Path) -> String {
     format!("{h:016x}")
 }
 
-fn stamp(path: &Path) -> Option<(u64, u64)> {
-    let m = fs::metadata(path).ok()?;
-    let t = m
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_secs();
-    Some((m.len(), t))
-}
-
-/// 설정 폴더와 다른 드라이브에 있는 파일인가 (구글 드라이브 스트리밍은 보통 G: 같은 별도 드라이브)
-pub fn is_remote(path: &Path) -> bool {
-    if std::env::var_os("EJI_REMOTE").is_some() {
-        return true;
-    }
-    use std::path::Component;
-    let drive = |p: &Path| match p.components().next() {
-        Some(Component::Prefix(pre)) => Some(pre.as_os_str().to_string_lossy().to_uppercase()),
-        _ => None,
-    };
-    match (drive(path), drive(&cache_dir())) {
-        (Some(a), Some(b)) => a != b,
-        _ => false,
-    }
-}
-
-const MAX_FILE: u64 = 600 << 20; // 이보다 큰 파일은 사본을 만들지 않음
-const MAX_TOTAL: u64 = 3 << 30; // 사본 전체 한도
-
-/// 이미 보관한 사본이 있으면 그 경로. 원본에 닿지 않으면(오프라인) 가장 최근 사본을 씁니다.
-pub fn cached_copy(path: &Path, key: &str) -> Option<PathBuf> {
-    let dir = cache_dir();
-    let ext = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    if let Some((size, t)) = stamp(path) {
-        let p = dir.join(format!("{key}-{size}-{t}.{ext}"));
-        return p.is_file().then_some(p);
-    }
-    let prefix = format!("{key}-");
-    fs::read_dir(&dir)
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with(&prefix))
-                && p.extension().is_some_and(|e| e.to_string_lossy() == ext)
-        })
-        .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
-}
-
-/// 사본을 만든다. `bytes`가 있으면 그것을 쓰고, 없으면 원본을 복사한다.
-pub fn store_copy(path: &Path, key: &str, bytes: Option<&[u8]>) {
-    let Some((size, t)) = stamp(path) else { return };
-    if size > MAX_FILE {
-        return;
-    }
-    let dir = cache_dir();
-    let _ = fs::create_dir_all(&dir);
-    let ext = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let dst = dir.join(format!("{key}-{size}-{t}.{ext}"));
-    if dst.is_file() {
-        return;
-    }
-    let tmp = dir.join(format!("{key}.{}.part", std::process::id()));
-    let ok = match bytes {
-        Some(b) => fs::write(&tmp, b).is_ok(),
-        None => fs::copy(path, &tmp).is_ok(),
-    };
-    if ok && fs::rename(&tmp, &dst).is_ok() {
-        // 같은 책의 옛 사본 삭제 후 전체 용량 정리
-        let prefix = format!("{key}-");
-        if let Ok(rd) = fs::read_dir(&dir) {
-            for e in rd.flatten() {
-                let p = e.path();
-                if p != dst
-                    && p.file_name()
-                        .is_some_and(|n| n.to_string_lossy().starts_with(&prefix))
-                {
-                    let _ = fs::remove_file(p);
-                }
-            }
-        }
-        prune(&dir);
-    } else {
-        let _ = fs::remove_file(&tmp);
-    }
-}
-
-fn prune(dir: &Path) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut files: Vec<(PathBuf, u64, SystemTime)> = rd
-        .flatten()
-        .filter_map(|e| {
-            let m = e.metadata().ok()?;
-            Some((e.path(), m.len(), m.modified().ok()?))
-        })
-        .collect();
-    let mut total: u64 = files.iter().map(|f| f.1).sum();
-    files.sort_by_key(|f| f.2);
-    for (p, len, _) in files {
-        if total <= MAX_TOTAL {
-            break;
-        }
-        if fs::remove_file(&p).is_ok() {
-            total -= len;
-        }
-    }
-}
-
-/// 사본을 방금 썼다고 표시 (오래된 것부터 지우기 위해)
-pub fn touch(path: &Path) {
-    if let Ok(f) = fs::OpenOptions::new().write(true).open(path) {
-        let _ = f.set_modified(SystemTime::now());
-    }
-}
-
 // ---------- 책 파일 읽기 (점검용 측정 포함) ----------
 use std::sync::atomic::{AtomicU64, Ordering as AtOrd};
 static IO_CALLS: AtomicU64 = AtomicU64::new(0);
@@ -499,9 +340,6 @@ pub fn open_book(path: &Path) -> std::io::Result<BookReader> {
     })
 }
 impl BookReader {
-    pub fn len(&self) -> u64 {
-        self.len
-    }
     fn cells(&self) -> std::sync::MutexGuard<'_, Cells> {
         self.cells.lock().unwrap_or_else(|e| e.into_inner())
     }

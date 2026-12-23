@@ -9,7 +9,8 @@ readme = "../README.md"
 publish = false
 
 [dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "default_fonts"] }
+# 그래픽: wgpu의 기본 백엔드 묶음(Vulkan·OpenGL·Metal·DX12)을 다 넣지 않고, 아래에서 운영체제별로 필요한 것만 고릅니다.
+eframe = { version = "0.38.1", default-features = false, features = ["wgpu_no_default_features", "default_fonts"] }
 encoding_rs = "0.8.44"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 pdfium-render = "0.9.7"
@@ -32,3 +33,9 @@ opt-level = 2
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+# Windows에서는 DirectX 12만 씁니다 (실행 파일이 약 1.3MB 작아짐. 시작 시간은 차이 없음)
+wgpu = { version = "30", default-features = false, features = ["dx12", "parking_lot"] }
+
+# 그 밖의 운영체제(개발용 맥 등)는 wgpu 기본 백엔드 그대로
+[target.'cfg(not(windows))'.dependencies]
+wgpu = { version = "30" }

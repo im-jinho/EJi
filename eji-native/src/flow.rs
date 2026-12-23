@@ -166,12 +166,6 @@ pub struct FlowDoc {
     pub para_gap: f32,
     pub cum: Vec<u64>,
     pub total: u64,
-    /// 표지 그림 경로 (EPUB)
-    #[expect(
-        dead_code,
-        reason = "표지 그림: 서재 썸네일용으로 읽어 두지만 아직 쓰는 곳 없음"
-    )]
-    pub cover: Option<String>,
     zip: Option<Zip>,
     sheets: HashMap<String, Arc<Vec<Rule>>>,
     /// 미리 풀어 둔 그림 (화면 스레드가 드라이브를 기다리지 않게)
@@ -252,7 +246,6 @@ impl FlowDoc {
             para_gap: 0.0,
             cum: vec![],
             total: 0,
-            cover: None,
             zip: None,
             sheets: HashMap::new(),
             pre: HashMap::new(),
@@ -306,7 +299,6 @@ impl FlowDoc {
             para_gap: 0.75,
             cum: vec![],
             total: 0,
-            cover: None,
             zip: None,
             sheets: HashMap::new(),
             pre: HashMap::new(),
@@ -348,7 +340,6 @@ impl FlowDoc {
         let mut spine: Vec<String> = Vec::new();
         let mut title = String::new();
         let mut ncx_id = None;
-        let mut cover_id = None;
         let toks = tokenize(&opf);
         let mut i = 0;
         while i < toks.len() {
@@ -372,9 +363,6 @@ impl FlowDoc {
                         }
                     }
                     "spine" => ncx_id = attr(attrs, "toc"),
-                    "meta" if attr(attrs, "name").as_deref() == Some("cover") => {
-                        cover_id = attr(attrs, "content")
-                    }
                     "title" if title.is_empty() => {
                         if let Some(Tok::Text(t)) = toks.get(i + 1) {
                             title = decode_entities(t).trim().to_string();
@@ -522,12 +510,6 @@ impl FlowDoc {
                 }
             }
         }
-        let cover = items
-            .values()
-            .find(|v| v.2.split_whitespace().any(|p| p == "cover-image"))
-            .or_else(|| cover_id.as_ref().and_then(|id| items.get(id)))
-            .filter(|v| v.1.starts_with("image/"))
-            .map(|v| v.0.clone());
         Ok(Self {
             title,
             sections,
@@ -535,7 +517,6 @@ impl FlowDoc {
             para_gap: 0.75,
             cum: vec![],
             total: 0,
-            cover,
             zip: Some(zip),
             sheets: HashMap::new(),
             pre: HashMap::new(),
@@ -664,13 +645,15 @@ impl FlowDoc {
             }
         }
     }
-    /// 뒤에서 준비한 장을 넘겨줄 수 있게 꺼냅니다.
+    /// 뒤에서 준비한 장을 넘겨줄 수 있게 꺼냅니다. 넘겨준 장은 여기(일꾼 쪽)에 남기지 않습니다
+    /// (같은 본문을 두 벌 들고 있지 않게). 다시 부탁받으면 다시 읽어 풉니다.
     pub fn export(&mut self, s: usize) -> Option<Prepared> {
         if s >= self.sections.len() {
             return None;
         }
         self.prepare(s);
-        let blocks = self.sections[s].blocks.clone()?;
+        let blocks = self.sections[s].blocks.take()?;
+        let ids = std::mem::take(&mut self.sections[s].ids);
         let images = blocks
             .iter()
             .filter_map(|b| match b {
@@ -681,7 +664,7 @@ impl FlowDoc {
         Some(Prepared {
             s,
             blocks,
-            ids: self.sections[s].ids.clone(),
+            ids,
             images,
         })
     }

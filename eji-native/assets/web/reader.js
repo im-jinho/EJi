@@ -179,22 +179,6 @@ window.eji = {
     if (cfi) rend.display(cfi);
   },
   resize() { try { rend && rend.resize(); } catch (e) {} },
-  // 지금 화면에 보이는 글 (QR 표시용)
-  async text() {
-    let out = '';
-    try {
-      const loc = rend.currentLocation();
-      const a = await book.getRange(loc.start.cfi);
-      const b = await book.getRange(loc.end.cfi);
-      const doc = a.startContainer.ownerDocument;
-      const r = doc.createRange();
-      r.setStart(a.startContainer, a.startOffset);
-      if (b.startContainer.ownerDocument === doc) r.setEnd(b.endContainer, b.endOffset);
-      else r.setEndAfter(doc.body.lastChild);
-      out = r.toString().replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
-    } catch (e) {}
-    post({ t: 'text', text: out });
-  },
 };
 window.addEventListener('resize', () => window.eji.resize());
 

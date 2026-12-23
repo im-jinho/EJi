@@ -180,3 +180,20 @@ type timing.txt
 - 클립보드: eframe을 `default-features = false`로 써서 egui의 `copy_text`가 아무 일도 하지 않음. 의존성을 늘리지 않으려고
   Win32 API(`OpenClipboard`·`SetClipboardData(CF_UNICODETEXT)`)를 직접 부름(`main.rs`의 `set_clipboard`). 줄 바꿈은 CRLF.
 - 점검용 스크립트: `sel:x1,y1,x2,y2`(두 점 사이 고르기), `key:copy`.
+
+### 정리와 가볍게 하기 (2026-12-23)
+
+- 쓰지 않는 코드 삭제: 예전 서재·사본 보관·책갈피·QR 표시의 흔적(`store.rs`의 사본 캐시 함수들과 `Mark`, `Settings.keep_all`·`aa`,
+  `Book.keep`·`marks`, `FlowDoc.cover`, `FlowView::page_text`·`row_pages`, `PdfMsg::Text`와 표지 저장, `web::Msg::Text`, `reader.js`의 `text()`).
+  `store.rs`의 `#![allow(dead_code)]`도 없앰 → 이제 안 쓰는 코드는 컴파일러가 알려 줌. 예전 `eji.json`에 남은 항목은 읽을 때 무시됨.
+- PDF 스레드는 요청이 없으면 그냥 잠(1.5초마다 깨어나던 것 없앰). 그린 쪽은 그 스레드에서 `egui::ColorImage`로 만들어 넘김
+  (예전에는 화면 스레드가 쪽마다 투명도 곱셈 변환을 했음. PDFium 결과는 불투명이라 `from_rgba_premultiplied`로 그대로 옮김).
+- 글꼴: 같은 파일은 한 번만 읽어 함께 씀(`load_font`의 `FontFiles`). 명조 모드에서 맑은 고딕(13.5MB)이 두 벌 올라가던 것 해결.
+- 미리 읽기 일꾼: 넘겨준 장의 본문을 일꾼 쪽에 남기지 않음(`FlowDoc::export`가 `take`). 다시 부탁받으면 다시 읽어 풂.
+- 닫을 때 저장은 `on_exit`에서 한 번만.
+- 그림 메모리: 지금 장에서 앞뒤 3장보다 먼 장의 그림(텍스처·풀어 둔 그림·그 장의 조판)을 내림(`FlowView::drop_far_images`, 장이 바뀔 때만).
+  돌아가면 일꾼이 그림만 다시 풀어 보냄(그래서 `pump_ahead`는 이미 읽은 장도 화면이 부탁하면 다시 부탁함).
+  잰 값(2000×1500 그림이 장마다 하나인 30장 EPUB을 끝까지 넘긴 뒤 작업 집합): 428MB → 181MB.
+- Windows 빌드는 DirectX 12만 넣음(`Cargo.toml`: eframe `wgpu_no_default_features` + Windows용 `wgpu`의 `dx12`). Vulkan·OpenGL 코드가 빠져
+  실행 파일 20.3MB → 19.1MB. 그래서 `WGPU_BACKEND=vulkan` 같은 전환은 이제 안 됨. Windows가 아닌 대상은 wgpu 기본 그대로.
+  `licenses/rust-dependencies.csv`는 `cargo metadata` 기준이라 빠진 크레이트(ash·glow 등)도 계속 적혀 있음(실제보다 넓게 적힌 것).

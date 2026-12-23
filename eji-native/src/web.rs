@@ -220,8 +220,6 @@ fn server(src: PathBuf, jobs: Receiver<Job>) {
 
 pub enum Msg {
     Key(String),
-    #[expect(dead_code, reason = "QR 표시용: 화면 쪽은 아직 연결 안 됨")]
-    Text(String),
     Meta(String),
 }
 
@@ -397,7 +395,6 @@ impl WebBook {
                 }
                 "meta" => out.push(Msg::Meta(st("title"))),
                 "key" => out.push(Msg::Key(st("k"))),
-                "text" => out.push(Msg::Text(st("text"))),
                 "error" => {
                     self.ready = true;
                     self.failed = Some(st("m"));

@@ -16,21 +16,15 @@ pub enum PdfMsg {
         sizes: Vec<(f32, f32)>,
         toc: Vec<(String, u8, usize)>,
     },
+    /// 그린 쪽. `img`가 없으면 그리지 않았거나(화면에서 벗어난 요청) 그리지 못한 것.
+    /// 화면에 올릴 그림 모양으로 바꾸는 일까지 이 스레드에서 끝내 둡니다 (화면 스레드가 멈칫하지 않게).
     Page {
         page: usize,
         px_w: u32,
         invert: bool,
-        w: usize,
-        h: usize,
-        rgba: Vec<u8>,
+        img: Option<egui::ColorImage>,
     },
     Failed(String),
-    /// 쪽의 글자 (QR 표시용)
-    #[expect(dead_code, reason = "QR 표시용: 화면 쪽은 아직 연결 안 됨")]
-    Text {
-        page: usize,
-        text: String,
-    },
 }
 pub type CtxSlot = Arc<Mutex<Option<egui::Context>>>;
 
@@ -110,7 +104,7 @@ fn wake(slot: &CtxSlot) {
     }
 }
 
-pub fn spawn(path: PathBuf, lib: PathBuf, slot: CtxSlot, thumb: Option<PathBuf>) -> PdfHandle {
+pub fn spawn(path: PathBuf, lib: PathBuf, slot: CtxSlot) -> PdfHandle {
     let (tx, req_rx) = channel::<PdfReq>();
     let (msg_tx, rx) = channel::<PdfMsg>();
     let wanted = Arc::new(Mutex::new((0usize, 3usize)));
@@ -169,68 +163,31 @@ pub fn spawn(path: PathBuf, lib: PathBuf, slot: CtxSlot, thumb: Option<PathBuf>)
         let _ = msg_tx.send(PdfMsg::Opened { sizes, toc });
         wake(&slot);
 
-        let mut thumb = thumb;
         let n_pages = sizes_len;
-        loop {
-            let first = match req_rx.recv_timeout(std::time::Duration::from_millis(1500)) {
-                Ok(r) => r,
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(_) => {
-                    // 한가할 때 서재에 보일 표지(첫 쪽)를 작게 저장
-                    if let Some(out) = thumb.take() {
-                        if let Ok(page) = doc.pages().get(0) {
-                            if let Ok(bmp) = page
-                                .render_with_config(&PdfRenderConfig::new().set_target_width(300))
-                            {
-                                if let Some(dir) = out.parent() {
-                                    let _ = std::fs::create_dir_all(dir);
-                                }
-                                let _ = image::save_buffer(
-                                    &out,
-                                    &bmp.as_rgba_bytes(),
-                                    bmp.width() as u32,
-                                    bmp.height() as u32,
-                                    image::ColorType::Rgba8,
-                                );
-                            }
-                        }
-                    }
-                    continue;
-                }
-            };
+        while let Ok(first) = req_rx.recv() {
             // 밀린 요청을 모아 최신 것부터 처리
             let mut reqs = vec![first];
             while let Ok(r) = req_rx.try_recv() {
                 reqs.push(r);
             }
             reqs.reverse();
-            reqs.sort_by_key(|r| (r.page, r.px_w == 0));
-            reqs.dedup_by_key(|r| (r.page, r.px_w == 0));
+            reqs.sort_by_key(|r| r.page);
+            reqs.dedup_by_key(|r| r.page);
             for r in reqs {
                 if r.page >= n_pages {
                     continue;
                 }
-                if r.px_w == 0 {
-                    // 폭 0은 그리기가 아니라 글자 요청
-                    let text = doc
-                        .pages()
-                        .get(r.page as i32)
-                        .and_then(|p| Ok(p.text()?.all()))
-                        .unwrap_or_default();
-                    let _ = msg_tx.send(PdfMsg::Text { page: r.page, text });
-                    wake(&slot);
-                    continue;
-                }
-                let (a, b) = *wanted2.lock().unwrap();
-                if r.page + 1 < a || r.page > b + 1 {
+                let skip = |msg_tx: &Sender<PdfMsg>| {
                     let _ = msg_tx.send(PdfMsg::Page {
                         page: r.page,
                         px_w: 0,
                         invert: r.invert,
-                        w: 0,
-                        h: 0,
-                        rgba: Vec::new(),
+                        img: None,
                     });
+                };
+                let (a, b) = *wanted2.lock().unwrap();
+                if r.page + 1 < a || r.page > b + 1 {
+                    skip(&msg_tx);
                     continue;
                 }
                 let rendered = doc.pages().get(r.page as i32).and_then(|page| {
@@ -244,7 +201,7 @@ pub fn spawn(path: PathBuf, lib: PathBuf, slot: CtxSlot, thumb: Option<PathBuf>)
                     ))
                 });
                 match rendered {
-                    Ok((w, h, mut rgba)) => {
+                    Ok((w, h, mut rgba)) if w > 0 && rgba.len() == w * h * 4 => {
                         if r.invert {
                             for px in rgba.chunks_exact_mut(4) {
                                 px[0] = 255 - px[0];
@@ -252,25 +209,16 @@ pub fn spawn(path: PathBuf, lib: PathBuf, slot: CtxSlot, thumb: Option<PathBuf>)
                                 px[2] = 255 - px[2];
                             }
                         }
+                        // PDFium은 흰 바탕 위에 불투명하게 그리므로 투명도 계산 없이 그대로 옮깁니다.
+                        let img = egui::ColorImage::from_rgba_premultiplied([w, h], &rgba);
                         let _ = msg_tx.send(PdfMsg::Page {
                             page: r.page,
                             px_w: r.px_w,
                             invert: r.invert,
-                            w,
-                            h,
-                            rgba,
+                            img: Some(img),
                         });
                     }
-                    Err(_) => {
-                        let _ = msg_tx.send(PdfMsg::Page {
-                            page: r.page,
-                            px_w: 0,
-                            invert: r.invert,
-                            w: 0,
-                            h: 0,
-                            rgba: Vec::new(),
-                        });
-                    }
+                    _ => skip(&msg_tx),
                 }
                 wake(&slot);
             }
