@@ -2,6 +2,8 @@
 
 # EJi · 이지
 
+한국어 · [English](#english)
+
 Windows 11 ARM64용 전자책·문서 뷰어입니다. 파일을 창에 놓으면 읽던 위치에서 열립니다. 스크롤로 길게 읽거나 한 쪽씩, 두 쪽씩 넘길 수 있습니다.
 
 [빌드와 테스트](docs/BUILD.md) · [기여 안내](CONTRIBUTING.md) · [외부 구성 요소](THIRD_PARTY_NOTICES.md) · [MIT](LICENSE)
@@ -57,3 +59,69 @@ cargo build --locked --release
 ## 라이선스
 
 EJi의 자체 코드·문서·앱 아이콘은 [MIT 라이선스](LICENSE)로 배포합니다. 의존성 및 선택 구성 요소의 조건은 [제3자 고지](THIRD_PARTY_NOTICES.md)를 참고하세요.
+
+---
+
+<a id="english"></a>
+
+# EJi (English)
+
+[한국어](#eji--이지) · English
+
+An e-book and document viewer for Windows 11 on ARM64. Drop a file onto the window and it opens where you left off. Read as one long scroll, or turn one or two pages at a time.
+
+[Build and test](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) · [Third-party components](THIRD_PARTY_NOTICES.md) · [MIT](LICENSE)
+
+The app's menus and the linked documents are in Korean.
+
+## Supported files
+
+| Format | Features | Requires |
+| --- | --- | --- |
+| EPUB | Built-in layout, table of contents, footnotes and internal links, book styles | Default build |
+| TXT | UTF-8, text with a BOM, Korean CP949 | Default build |
+| Markdown | Headings, lists, tables, quotes, code, links within the document | Default build |
+| PDF | Page zoom, table of contents, color inversion in the dark theme | ARM64 PDFium |
+| EPUB original styling | Switch to and from quick view with the S key | epub.js at build time, WebView2 Runtime at run time |
+
+EPUB quick view reads only the chapter it needs and prepares the next one in the background. A PDF is loaded into memory as a whole. Password-protected PDFs and DRM-protected EPUBs are not supported.
+
+## Getting started
+
+EJi is currently distributed as source. Set up the [build environment](docs/BUILD.md), then run the following in a Visual Studio Developer PowerShell for ARM64.
+
+```powershell
+git clone https://github.com/im-jinho/EJi.git
+Set-Location EJi
+# Run the next line if you also want PDF and EPUB original styling.
+.\scripts\prepare-assets.ps1
+Set-Location eji-native
+cargo build --locked --release
+.\target\release\eji.exe ..\README.md
+```
+
+If you skip the asset step, EPUB quick view, TXT, and Markdown still work. If a required file is missing, see [how to install each component](docs/BUILD.md#선택-기능).
+
+## Reading and navigation
+
+| Key | Action |
+| --- | --- |
+| Ctrl+O · drag and drop a file | Open a document |
+| ← / → · Page Up / Page Down | Previous / next screen |
+| 1 · 2 · 3 | Scroll · one page · two pages |
+| T · Backspace | Open the table of contents · go back from an internal link |
+| S | Switch between EPUB original styling and quick view |
+| D · F · I | Change theme · change the quick view font · invert PDF colors in the dark theme |
+| + · − · 0 | Adjust and reset the text size or PDF zoom |
+| Drag, then Ctrl+C | Copy the selected text in quick view |
+| F1 · F11 · Esc | Help · full screen · clear the selection or close the window |
+
+## What stays on your PC
+
+- Document paths, titles, reading positions, and window settings are saved in `%APPDATA%\Eji\eji.json`. The local cache and web view data are kept in `%LOCALAPPDATA%\Eji` by default. Deleting these folders after closing the app removes your settings and history. If you set `EJI_DATA`, check that folder instead.
+- When run on Windows, EJi registers itself for the current user as a candidate app for opening these files. You choose the default app yourself in Windows Settings. Run `.\eji.exe --unregister` before removing it. Starting the app again registers it again.
+- In original styling view, a document may request external resources it refers to. Use documents and DLLs you trust. When reporting a problem, do not attach personal documents or your whole settings file.
+
+## License
+
+EJi's own code, documentation, and app icons are distributed under the [MIT License](LICENSE). For the terms of dependencies and optional components, see the [third-party notices](THIRD_PARTY_NOTICES.md).
